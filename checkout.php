@@ -135,6 +135,26 @@ $savedUpload = null;
 $pageTitle = 'Checkout';
 $placedReference = null;
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && !csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
+    http_response_code(400);
+    exit('Invalid request token.');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && (current_user() === null || (current_user()['role'] ?? '') !== 'customer')) {
+    $_SESSION['pending_order_selection'] = [
+        'bouquet_qty' => is_array($_POST['bouquet_qty'] ?? null) ? $_POST['bouquet_qty'] : [],
+        'flower_qty' => is_array($_POST['flower_qty'] ?? null) ? $_POST['flower_qty'] : [],
+        'filler_qty' => is_array($_POST['filler_qty'] ?? null) ? $_POST['filler_qty'] : [],
+        'wrapper_id' => is_scalar($_POST['wrapper_id'] ?? null) ? (string) $_POST['wrapper_id'] : '',
+        'ribbon_id' => is_scalar($_POST['ribbon_id'] ?? null) ? (string) $_POST['ribbon_id'] : '',
+        'custom_enabled' => ($_POST['custom_enabled'] ?? '') === '1' ? '1' : '',
+    ];
+    set_flash('info', 'Create an account or sign in before placing your order. Your selections are saved.');
+    redirect_to('customer_login.php');
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['placed'] ?? '') === '1') {
     $placedReference = $_SESSION['new_order_reference'] ?? null;
     unset($_SESSION['new_order_reference']);
@@ -422,12 +442,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $orderId = false;
             $insertOrder = $pdo->prepare(
                 'INSERT INTO orders
-                    (reference_code, order_source, customer_name, customer_contact, recipient_name,
+                        (reference_code, order_source, customer_name, customer_contact, customer_user_id, recipient_name,
                      fulfillment_method, delivery_address, delivery_date, time_slot, gift_message,
                      payment_method, payment_status, payment_proof_path, order_status,
                      subtotal, delivery_fee, total_amount)
                  VALUES
-                    (:reference_code, :order_source, :customer_name, :customer_contact, :recipient_name,
+                        (:reference_code, :order_source, :customer_name, :customer_contact, :customer_user_id, :recipient_name,
                      :fulfillment_method, :delivery_address, :delivery_date, :time_slot, :gift_message,
                      :payment_method, :payment_status, :payment_proof_path, :order_status,
                      :subtotal, 0.00, :total_amount)'
@@ -441,6 +461,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'order_source' => 'online',
                         'customer_name' => $customerName,
                         'customer_contact' => $customerContact,
+                        'customer_user_id' => (int) current_user()['id'],
                         'recipient_name' => $recipientName !== '' ? $recipientName : null,
                         'fulfillment_method' => $fulfillmentMethod,
                         'delivery_address' => $fulfillmentMethod === 'delivery' ? $deliveryAddress : null,

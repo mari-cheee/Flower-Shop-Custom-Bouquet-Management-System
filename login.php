@@ -3,8 +3,13 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/includes/auth.php';
 
-if (current_user() !== null) {
-    redirect_to(current_user()['role'] === 'admin' ? 'admin/dashboard.php' : 'pos/index.php');
+$user = current_user();
+if ($user !== null) {
+    if (($user['role'] ?? '') === 'customer') {
+        redirect_to('index.php');
+    }
+
+    redirect_to(($user['role'] ?? '') === 'admin' ? 'admin/dashboard.php' : 'pos/index.php');
 }
 
 require_once __DIR__ . '/config/database.php';
@@ -27,10 +32,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $statement = $pdo->prepare(
             'SELECT id, full_name, email, password_hash, role, must_change_password
              FROM users
-             WHERE email = :email AND is_active = 1
+             WHERE email = :email
+               AND role IN (:admin_role, :staff_role, :cashier_role)
+               AND is_active = 1
              LIMIT 1'
         );
-        $statement->execute(['email' => $email]);
+        $statement->execute([
+            'email' => $email,
+            'admin_role' => 'admin',
+            'staff_role' => 'staff',
+            'cashier_role' => 'cashier',
+        ]);
         $user = $statement->fetch();
 
         if ($user !== false && password_verify($password, $user['password_hash'])) {

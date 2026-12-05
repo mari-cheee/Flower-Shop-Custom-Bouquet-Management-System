@@ -16,39 +16,48 @@ $pageFlash = take_flash();
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= h($pageTitle) ?> | Flower Shop</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        :root { --flower-green: #315b43; --flower-blush: #f7eef0; }
-        body { min-height: 100vh; background: #fcfaf9; }
-        .navbar-flower { background: var(--flower-green); }
-        .brand-mark { color: #fff; font-weight: 700; letter-spacing: .02em; }
-        .page-shell { min-height: calc(100vh - 128px); }
-        .btn-flower { background: var(--flower-green); border-color: var(--flower-green); color: #fff; }
-        .btn-flower:hover { background: #254734; border-color: #254734; color: #fff; }
-        .card { border-color: #eee7e5; }
-    </style>
+    <link href="<?= h(app_url('assets/css/storefront.css')) ?>" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-expand-lg navbar-dark navbar-flower">
+<div class="announcement-bar">
+    <span aria-hidden="true">✿</span>
+    Thoughtful flowers for the moments that matter
+</div>
+<nav class="navbar navbar-expand-lg navbar-light navbar-flower sticky-top">
     <div class="container">
-        <a class="navbar-brand brand-mark" href="<?= h(app_url()) ?>">Flower Shop</a>
+        <a class="navbar-brand brand-mark" href="<?= h(app_url()) ?>" aria-label="Flower Shop home">
+            <span class="brand-symbol" aria-hidden="true">✿</span>
+            <span class="brand-name">Flower Shop<small>FLORAL STUDIO</small></span>
+        </a>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavigation"
                 aria-controls="mainNavigation" aria-expanded="false" aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
         <div class="collapse navbar-collapse" id="mainNavigation">
-            <div class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
-                <a class="nav-link text-white" href="<?= h(app_url('track_order.php')) ?>">Track order</a>
-                <?php if ($signedInUser !== null): ?>
-                    <span class="navbar-text text-white">
-                        <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
-                        <span class="badge text-bg-light"><?= h((string) ($signedInUser['role'] ?? '')) ?></span>
+            <div class="navbar-nav ms-auto align-items-lg-center gap-lg-3">
+                <a class="nav-link" href="<?= h(app_url('index.php#collections')) ?>">Bouquets</a>
+                <a class="nav-link" href="<?= h(app_url('index.php#custom-section')) ?>">Custom design</a>
+                <a class="nav-link" href="<?= h(app_url('track_order.php')) ?>">Track order</a>
+                <?php if ($signedInUser !== null && ($signedInUser['role'] ?? '') === 'customer'): ?>
+                    <span class="navbar-text signed-in-user">
+                        Hello, <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
                     </span>
                     <form method="post" action="<?= h(app_url('logout.php')) ?>" class="d-inline">
                         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
-                        <button class="btn btn-sm btn-outline-light" type="submit">Sign out</button>
+                        <button class="btn btn-sm btn-outline-flower" type="submit">Sign out</button>
+                    </form>
+                <?php elseif ($signedInUser !== null): ?>
+                    <span class="navbar-text signed-in-user">
+                        <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
+                        <span class="badge rounded-pill"><?= h((string) ($signedInUser['role'] ?? '')) ?></span>
+                    </span>
+                    <form method="post" action="<?= h(app_url('logout.php')) ?>" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
+                        <button class="btn btn-sm btn-outline-flower" type="submit">Sign out</button>
                     </form>
                 <?php else: ?>
-                    <a class="nav-link text-white" href="<?= h(app_url('login.php')) ?>">Staff login</a>
+                    <a class="btn btn-sm btn-flower ms-lg-2" href="<?= h(app_url('customer_login.php')) ?>">My account</a>
+                    <a class="btn btn-sm btn-outline-flower ms-lg-2" href="<?= h(app_url('login.php')) ?>">Staff login</a>
                 <?php endif; ?>
             </div>
         </div>

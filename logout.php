@@ -14,6 +14,7 @@ if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
     exit('Invalid request token.');
 }
 
+$redirectTarget = (current_user()['role'] ?? '') === 'customer' ? 'index.php' : 'login.php';
 $_SESSION = [];
 
 if (ini_get('session.use_cookies')) {
@@ -30,5 +31,5 @@ if (ini_get('session.use_cookies')) {
 
 session_destroy();
 
-header('Location: ' . app_url('login.php'), true, 303);
+header('Location: ' . app_url($redirectTarget), true, 303);
 exit;

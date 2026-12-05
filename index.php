@@ -5,6 +5,32 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/order_rules.php';
 require_once __DIR__ . '/config/database.php';
 
+$pendingOrder = $_SESSION['pending_order_selection'] ?? [];
+unset($_SESSION['pending_order_selection']);
+if (!is_array($pendingOrder)) {
+    $pendingOrder = [];
+}
+$pendingBouquetQuantities = is_array($pendingOrder['bouquet_qty'] ?? null)
+    ? $pendingOrder['bouquet_qty']
+    : [];
+$pendingFlowerQuantities = is_array($pendingOrder['flower_qty'] ?? null)
+    ? $pendingOrder['flower_qty']
+    : [];
+$pendingFillerQuantities = is_array($pendingOrder['filler_qty'] ?? null)
+    ? $pendingOrder['filler_qty']
+    : [];
+$pendingWrapperId = is_scalar($pendingOrder['wrapper_id'] ?? null)
+    ? (string) $pendingOrder['wrapper_id']
+    : '';
+$pendingRibbonId = is_scalar($pendingOrder['ribbon_id'] ?? null)
+    ? (string) $pendingOrder['ribbon_id']
+    : '';
+$customWasEnabled = ($pendingOrder['custom_enabled'] ?? '') === '1';
+$currentCustomer = current_user();
+$customerNameValue = $currentCustomer !== null && ($currentCustomer['role'] ?? '') === 'customer'
+    ? (string) ($currentCustomer['full_name'] ?? '')
+    : '';
+
 $bookingDateBounds = booking_date_bounds($pdo);
 
 $materialStatement = $pdo->query(
@@ -45,6 +71,12 @@ $bouquetStatement = $pdo->query(
      ORDER BY b.name'
 );
 $bouquets = $bouquetStatement->fetchAll();
+$bouquetFallbackImages = [
+    1 => 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?auto=format&fit=crop&w=1000&q=85',
+    2 => 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1000&q=85',
+];
+$defaultBouquetImage = 'https://images.unsplash.com/photo-1525310072745-f49212b5ac6d?auto=format&fit=crop&w=1000&q=85';
+$heroImage = 'https://images.unsplash.com/photo-1520763185298-1b434c919102?auto=format&fit=crop&w=1500&q=90';
 
 $recipeStatement = $pdo->query(
     'SELECT bi.bouquet_id, bi.raw_material_id, bi.quantity_per_bouquet, rm.stock_qty
@@ -66,47 +98,107 @@ foreach ($recipeStatement->fetchAll() as $ingredient) {
 $pageTitle = 'Build Your Bouquet';
 require __DIR__ . '/includes/header.php';
 ?>
-<section class="p-4 p-md-5 mb-4 rounded-3" style="background: #f7eef0;">
-    <div class="col-lg-8 px-0">
-        <p class="text-uppercase small fw-semibold text-secondary mb-2">Made with care</p>
-        <h1 class="display-6 fw-bold">Flowers for every thoughtful moment</h1>
-        <p class="lead mb-0">Choose a ready-made arrangement or create a custom bouquet from today's available stock.</p>
+<section class="hero-section mb-5">
+    <div class="hero-copy">
+        <p class="eyebrow"><span aria-hidden="true">✿</span> A little joy, wrapped in blooms</p>
+        <h1>Make their day<br><em>blush with joy.</em></h1>
+        <p class="hero-description">
+            Handpicked flowers, thoughtful details, and a bouquet made just for the moment.
+        </p>
+        <div class="hero-actions">
+            <a class="btn btn-flower btn-lg" href="#collections">Explore bouquets <span aria-hidden="true">→</span></a>
+            <a class="hero-text-link" href="#custom-section">Create something personal</a>
+        </div>
+        <div class="hero-note">
+            <span class="hero-note-icon" aria-hidden="true">♡</span>
+            <span>Made with care, from the first stem to the final ribbon.</span>
+        </div>
+    </div>
+    <div class="hero-visual">
+        <img src="<?= h($heroImage) ?>" alt="A soft, romantic arrangement of fresh flowers" fetchpriority="high">
+        <div class="hero-image-caption">
+            <span class="caption-flower" aria-hidden="true">✿</span>
+            <span><small>A thoughtful way to say</small><strong>“I'm thinking of you”</strong></span>
+        </div>
+        <span class="hero-sparkle sparkle-one" aria-hidden="true">✧</span>
+        <span class="hero-sparkle sparkle-two" aria-hidden="true">✿</span>
+    </div>
+</section>
+
+<section class="promise-strip mb-5" aria-label="Our promise">
+    <div class="promise-item">
+        <span class="promise-icon" aria-hidden="true">✿</span>
+        <span><strong>Freshly selected</strong><small>Based on today's stock</small></span>
+    </div>
+    <div class="promise-item">
+        <span class="promise-icon" aria-hidden="true">♡</span>
+        <span><strong>Made personal</strong><small>Custom stems and finishing touches</small></span>
+    </div>
+    <div class="promise-item">
+        <span class="promise-icon" aria-hidden="true">⌖</span>
+        <span><strong>Easy to follow</strong><small>Track your order with a reference</small></span>
     </div>
 </section>
 
 <form action="<?= h(app_url('checkout.php')) ?>" method="post" enctype="multipart/form-data" id="orderForm">
     <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
 
-    <section class="mb-5" aria-labelledby="readyMadeHeading">
-        <div class="d-flex justify-content-between align-items-end mb-3">
+    <section class="collection-section mb-5" id="collections" aria-labelledby="readyMadeHeading">
+        <div class="section-heading">
             <div>
-                <h2 class="h3 mb-1" id="readyMadeHeading">Ready-made bouquets</h2>
-                <p class="text-secondary mb-0">Prices and availability are checked again at checkout.</p>
+                <p class="eyebrow mb-2">Find your feeling</p>
+                <h2 id="readyMadeHeading">Bouquets to make them smile</h2>
+                <p class="section-description">Thoughtfully arranged favorites, ready to make someone’s day.</p>
             </div>
+            <span class="section-flower" aria-hidden="true">✿</span>
         </div>
         <?php if ($bouquets === []): ?>
-            <div class="alert alert-info">No ready-made bouquets are currently available.</div>
+            <div class="empty-state">
+                <span aria-hidden="true">♡</span>
+                <p>No ready-made bouquets are available just now. Create a custom arrangement instead.</p>
+                <a class="btn btn-outline-flower" href="#custom-section">Build a custom bouquet</a>
+            </div>
         <?php else: ?>
-            <div class="row g-3">
+            <div class="row g-4">
                 <?php foreach ($bouquets as $bouquet): ?>
                     <?php $maxBouquetQuantity = $bouquetMaxQuantities[(int) $bouquet['id']] ?? 0; ?>
                     <?php if ($maxBouquetQuantity < 1) { continue; } ?>
-                    <div class="col-md-6 col-lg-4">
-                        <article class="card h-100 shadow-sm">
-                            <div class="card-body d-flex flex-column">
-                                <h3 class="h5"><?= h($bouquet['name']) ?></h3>
-                                <p class="text-secondary flex-grow-1"><?= h((string) ($bouquet['description'] ?? '')) ?></p>
-                                <p class="fs-5 fw-semibold mb-3 bouquet-price"
-                                   data-price="<?= h((string) $bouquet['selling_price']) ?>">
-                                    ₱<?= h(number_format((float) $bouquet['selling_price'], 2)) ?>
-                                </p>
-                                <label class="form-label" for="bouquet-<?= (int) $bouquet['id'] ?>">Quantity</label>
-                                <input class="form-control bouquet-quantity" type="number" min="0"
-                                       max="<?= $maxBouquetQuantity ?>" step="1" value="0"
-                                       id="bouquet-<?= (int) $bouquet['id'] ?>"
-                                       name="bouquet_qty[<?= (int) $bouquet['id'] ?>]"
-                                       data-price="<?= h((string) $bouquet['selling_price']) ?>">
-                                <small class="form-text">Available: <?= $maxBouquetQuantity ?></small>
+                    <?php $bouquetImage = $bouquetFallbackImages[(int) $bouquet['id']] ?? $defaultBouquetImage; ?>
+                    <?php $selectedBouquetQuantity = (int) ($pendingBouquetQuantities[$bouquet['id']] ?? 0); ?>
+                    <?php if ($selectedBouquetQuantity < 0 || $selectedBouquetQuantity > $maxBouquetQuantity) { $selectedBouquetQuantity = 0; } ?>
+                    <div class="col-sm-6 col-xl-4">
+                        <article class="bouquet-card h-100">
+                            <div class="bouquet-image-wrap">
+                                <img src="<?= h($bouquetImage) ?>" alt="<?= h($bouquet['name']) ?>"
+                                     loading="lazy" decoding="async">
+                                <span class="bouquet-image-label">Thoughtfully arranged</span>
+                            </div>
+                            <div class="bouquet-card-body">
+                                <div class="d-flex justify-content-between align-items-start gap-3">
+                                    <div>
+                                        <h3><?= h($bouquet['name']) ?></h3>
+                                        <p class="bouquet-description"><?= h((string) ($bouquet['description'] ?? '')) ?></p>
+                                    </div>
+                                    <span class="bouquet-price">₱<?= h(number_format((float) $bouquet['selling_price'], 2)) ?></span>
+                                </div>
+                                <div class="bouquet-order-row">
+                                    <div class="quantity-wrap">
+                                        <label for="bouquet-<?= (int) $bouquet['id'] ?>">Quantity</label>
+                                        <div class="quantity-control">
+                                            <input class="form-control bouquet-quantity" type="number" min="0"
+                                                   max="<?= $maxBouquetQuantity ?>" step="1"
+                                                   value="<?= $selectedBouquetQuantity ?>"
+                                                   id="bouquet-<?= (int) $bouquet['id'] ?>"
+                                                   name="bouquet_qty[<?= (int) $bouquet['id'] ?>]"
+                                                   data-price="<?= h((string) $bouquet['selling_price']) ?>">
+                                            <span>of <?= $maxBouquetQuantity ?></span>
+                                        </div>
+                                    </div>
+                                    <button class="btn btn-bouquet-add" type="button"
+                                            data-quantity-input="bouquet-<?= (int) $bouquet['id'] ?>">
+                                        Add <span aria-hidden="true">+</span>
+                                    </button>
+                                </div>
                             </div>
                         </article>
                     </div>
@@ -115,77 +207,99 @@ require __DIR__ . '/includes/header.php';
         <?php endif; ?>
     </section>
 
-    <section class="card shadow-sm mb-5" aria-labelledby="customHeading">
-        <div class="card-body p-4">
-            <div class="form-check form-switch mb-3">
-                <input class="form-check-input" type="checkbox" role="switch" name="custom_enabled"
-                       id="custom-enabled" value="1">
-                <label class="form-check-label fw-semibold" for="custom-enabled">
-                    <span class="h3 d-block mb-1" id="customHeading">Build a custom bouquet</span>
-                    Add a custom bouquet to this order.
-                </label>
+    <section class="custom-section mb-5" id="custom-section" aria-labelledby="customHeading">
+        <div class="section-heading custom-section-heading">
+            <div>
+                <p class="eyebrow mb-2">Made for them</p>
+                <h2 id="customHeading">Create your own bouquet</h2>
+                <p class="section-description">Choose the blooms, colors, and finishing touches that feel just right.</p>
             </div>
-            <p class="text-secondary">Select stems, one wrapper, and one ribbon. The displayed price uses current material prices.</p>
-            <p class="small fw-semibold" id="custom-stem-count" aria-live="polite">0 stems selected</p>
-            <div id="custom-builder" class="row g-4" hidden>
+            <div class="custom-toggle">
+                <input class="form-check-input" type="checkbox" role="switch" name="custom_enabled"
+                       id="custom-enabled" value="1" <?= $customWasEnabled ? 'checked' : '' ?>>
+                <label for="custom-enabled">Add a custom design</label>
+            </div>
+        </div>
+        <div class="builder-panel">
+            <div class="builder-intro">
+                <span class="builder-step">YOUR DESIGN</span>
+                <h3>Start with a bloom</h3>
+                <p>Select at least one main flower, then finish it with a wrapper and ribbon.</p>
+                <p class="stem-counter" id="custom-stem-count" aria-live="polite">
+                    <span aria-hidden="true">✿</span> 0 stems selected
+                </p>
+            </div>
+            <div id="custom-builder" class="row g-4" <?= $customWasEnabled ? '' : 'hidden' ?>>
                 <div class="col-lg-5">
-                    <h3 class="h5">Main flowers</h3>
+                    <h4 class="builder-column-title">01 <span>Main flowers</span></h4>
                     <?php if ($materialsByCategory['flower'] === []): ?>
                         <p class="text-secondary">No main flowers are in stock.</p>
                     <?php endif; ?>
                     <?php foreach ($materialsByCategory['flower'] as $material): ?>
+                        <?php $selectedFlowerQuantity = (int) ($pendingFlowerQuantities[$material['id']] ?? 0); ?>
+                        <?php $maxFlowerQuantity = (int) floor((float) $material['stock_qty']); ?>
+                        <?php if ($selectedFlowerQuantity < 0 || $selectedFlowerQuantity > $maxFlowerQuantity) { $selectedFlowerQuantity = 0; } ?>
                         <div class="row g-2 align-items-center mb-2">
                             <label class="col form-label mb-0" for="flower-<?= (int) $material['id'] ?>">
                                 <?= h($material['name']) ?> <small class="text-secondary">(₱<?= h(number_format((float) $material['default_unit_price'], 2)) ?>/<?= h($material['unit']) ?>)</small>
                             </label>
                             <div class="col-auto">
                                 <input class="form-control custom-quantity flower-quantity" type="number" min="0"
-                                       max="<?= (int) floor((float) $material['stock_qty']) ?>" value="0" step="1"
+                                       max="<?= $maxFlowerQuantity ?>" value="<?= $selectedFlowerQuantity ?>" step="1"
                                        id="flower-<?= (int) $material['id'] ?>"
                                        name="flower_qty[<?= (int) $material['id'] ?>]"
-                                       data-price="<?= h((string) $material['default_unit_price']) ?>" disabled>
+                                       data-price="<?= h((string) $material['default_unit_price']) ?>"
+                                       <?= $customWasEnabled ? '' : 'disabled' ?>>
                             </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
                 <div class="col-lg-4">
-                    <h3 class="h5">Fillers</h3>
+                    <h4 class="builder-column-title">02 <span>Fillers</span></h4>
                     <?php if ($materialsByCategory['filler'] === []): ?>
                         <p class="text-secondary">No fillers are in stock.</p>
                     <?php endif; ?>
                     <?php foreach ($materialsByCategory['filler'] as $material): ?>
+                        <?php $selectedFillerQuantity = (int) ($pendingFillerQuantities[$material['id']] ?? 0); ?>
+                        <?php $maxFillerQuantity = (int) floor((float) $material['stock_qty']); ?>
+                        <?php if ($selectedFillerQuantity < 0 || $selectedFillerQuantity > $maxFillerQuantity) { $selectedFillerQuantity = 0; } ?>
                         <div class="row g-2 align-items-center mb-2">
                             <label class="col form-label mb-0" for="filler-<?= (int) $material['id'] ?>">
                                 <?= h($material['name']) ?> <small class="text-secondary">(₱<?= h(number_format((float) $material['default_unit_price'], 2)) ?>/<?= h($material['unit']) ?>)</small>
                             </label>
                             <div class="col-auto">
                                 <input class="form-control custom-quantity filler-quantity" type="number" min="0"
-                                       max="<?= (int) floor((float) $material['stock_qty']) ?>" value="0" step="1"
+                                       max="<?= $maxFillerQuantity ?>" value="<?= $selectedFillerQuantity ?>" step="1"
                                        id="filler-<?= (int) $material['id'] ?>"
                                        name="filler_qty[<?= (int) $material['id'] ?>]"
-                                       data-price="<?= h((string) $material['default_unit_price']) ?>" disabled>
+                                       data-price="<?= h((string) $material['default_unit_price']) ?>"
+                                       <?= $customWasEnabled ? '' : 'disabled' ?>>
                             </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
                 <div class="col-lg-3">
-                    <h3 class="h5">Finishing touches</h3>
+                    <h4 class="builder-column-title">03 <span>Finishing touches</span></h4>
                     <label class="form-label" for="wrapper-id">Wrapper</label>
-                    <select class="form-select custom-selection mb-3" name="wrapper_id" id="wrapper-id" disabled>
+                    <select class="form-select custom-selection mb-3" name="wrapper_id" id="wrapper-id"
+                            <?= $customWasEnabled ? '' : 'disabled' ?>>
                         <option value="">Choose wrapper</option>
                         <?php foreach ($materialsByCategory['wrapper'] as $material): ?>
                             <option value="<?= (int) $material['id'] ?>"
-                                    data-price="<?= h((string) $material['default_unit_price']) ?>">
+                                    data-price="<?= h((string) $material['default_unit_price']) ?>"
+                                    <?= $pendingWrapperId === (string) $material['id'] ? 'selected' : '' ?>>
                                 <?= h($material['name']) ?> — ₱<?= h(number_format((float) $material['default_unit_price'], 2)) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
                     <label class="form-label" for="ribbon-id">Ribbon</label>
-                    <select class="form-select custom-selection" name="ribbon_id" id="ribbon-id" disabled>
+                    <select class="form-select custom-selection" name="ribbon_id" id="ribbon-id"
+                            <?= $customWasEnabled ? '' : 'disabled' ?>>
                         <option value="">Choose ribbon</option>
                         <?php foreach ($materialsByCategory['ribbon'] as $material): ?>
                             <option value="<?= (int) $material['id'] ?>"
-                                    data-price="<?= h((string) $material['default_unit_price']) ?>">
+                                    data-price="<?= h((string) $material['default_unit_price']) ?>"
+                                    <?= $pendingRibbonId === (string) $material['id'] ? 'selected' : '' ?>>
                                 <?= h($material['name']) ?> — ₱<?= h(number_format((float) $material['default_unit_price'], 2)) ?>
                             </option>
                         <?php endforeach; ?>
@@ -195,13 +309,21 @@ require __DIR__ . '/includes/header.php';
         </div>
     </section>
 
-    <section class="card shadow-sm mb-5" aria-labelledby="scheduleHeading">
-        <div class="card-body p-4">
-            <h2 class="h3 mb-4" id="scheduleHeading">Your details &amp; schedule</h2>
+    <section class="details-section mb-5" id="order-details" aria-labelledby="scheduleHeading">
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow mb-2">Almost there</p>
+                <h2 id="scheduleHeading">Make it a moment to remember</h2>
+                <p class="section-description">Tell us who it’s for and when it should arrive.</p>
+            </div>
+            <span class="section-flower" aria-hidden="true">♡</span>
+        </div>
+        <div class="details-card">
             <div class="row g-3">
                 <div class="col-md-6">
                     <label class="form-label" for="customer-name">Your name</label>
-                    <input class="form-control" id="customer-name" name="customer_name" maxlength="120" required>
+                    <input class="form-control" id="customer-name" name="customer_name" maxlength="120"
+                           autocomplete="name" required value="<?= h($customerNameValue) ?>">
                 </div>
                 <div class="col-md-6">
                     <label class="form-label" for="customer-contact">Contact number</label>
@@ -265,7 +387,7 @@ require __DIR__ . '/includes/header.php';
         </div>
     </section>
 
-    <div class="card shadow-sm sticky-bottom mb-4">
+    <div class="order-summary-bar sticky-bottom mb-4">
         <div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
             <div>
                 <span class="text-secondary">Estimated total</span>
@@ -330,6 +452,16 @@ require __DIR__ . '/includes/header.php';
     form.querySelectorAll('input[type="number"], select').forEach((input) => {
         input.addEventListener('input', updateTotal);
         input.addEventListener('change', updateTotal);
+    });
+    form.querySelectorAll('.btn-bouquet-add').forEach((button) => {
+        button.addEventListener('click', () => {
+            const input = document.getElementById(button.dataset.quantityInput);
+            if (!input) return;
+            const currentQuantity = Number(input.value || 0);
+            const maxQuantity = Number(input.max);
+            input.value = String(Math.min(maxQuantity, Math.max(1, currentQuantity + 1)));
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
     });
     paymentMethod.addEventListener('change', () => {
         const needsProof = paymentMethod.value === 'gcash' || paymentMethod.value === 'maya';

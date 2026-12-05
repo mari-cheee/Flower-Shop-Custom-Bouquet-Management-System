@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
     full_name VARCHAR(120) NOT NULL,
     email VARCHAR(190) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role ENUM('admin', 'staff', 'cashier') NOT NULL DEFAULT 'staff',
+    role ENUM('admin', 'staff', 'cashier', 'customer') NOT NULL DEFAULT 'staff',
     must_change_password TINYINT(1) NOT NULL DEFAULT 1,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS orders (
     order_source ENUM('online', 'walk_in') NOT NULL DEFAULT 'online',
     customer_name VARCHAR(120) NOT NULL,
     customer_contact VARCHAR(40) NOT NULL,
+    customer_user_id BIGINT UNSIGNED DEFAULT NULL,
     recipient_name VARCHAR(120) DEFAULT NULL,
     fulfillment_method ENUM('delivery', 'pickup') NOT NULL DEFAULT 'delivery',
     delivery_address VARCHAR(500) DEFAULT NULL,
@@ -120,6 +121,10 @@ CREATE TABLE IF NOT EXISTS orders (
     KEY idx_orders_slot_capacity (delivery_date, time_slot, order_status),
     KEY idx_orders_payment_status (payment_status, order_status),
     KEY idx_orders_customer_contact (customer_contact),
+    KEY idx_orders_customer_user (customer_user_id, created_at),
+    CONSTRAINT fk_orders_customer_user
+        FOREIGN KEY (customer_user_id) REFERENCES users (id)
+        ON UPDATE CASCADE ON DELETE SET NULL,
     CONSTRAINT fk_orders_verifier
         FOREIGN KEY (verified_by) REFERENCES users (id)
         ON UPDATE CASCADE ON DELETE SET NULL,
