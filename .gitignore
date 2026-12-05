@@ -1,0 +1,4 @@
+/config/database.php
+/uploads/*
+!/uploads/.gitkeep
+!/uploads/.htaccess
