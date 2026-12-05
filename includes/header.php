@@ -52,6 +52,9 @@ $pageFlash = take_flash();
                         <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
                         <span class="badge rounded-pill"><?= h((string) ($signedInUser['role'] ?? '')) ?></span>
                     </span>
+                    <?php if (in_array(($signedInUser['role'] ?? ''), ['admin', 'staff', 'cashier'], true)): ?>
+                        <a class="nav-link" href="<?= h(app_url('pos/index.php')) ?>">POS &amp; production</a>
+                    <?php endif; ?>
                     <?php if (($signedInUser['role'] ?? '') === 'admin'): ?>
                         <a class="nav-link" href="<?= h(app_url('admin/orders.php')) ?>">Manage orders</a>
                     <?php endif; ?>

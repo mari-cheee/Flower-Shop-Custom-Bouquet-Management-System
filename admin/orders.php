@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/inventory_deduction.php';
 require_once __DIR__ . '/../includes/order_statuses.php';
 require_auth(['admin']);
 require_once __DIR__ . '/../config/database.php';
@@ -25,34 +26,84 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         || !is_string($newStatus) || !array_key_exists($newStatus, $statusLabels)) {
         $errorMessage = 'Choose a valid order and status.';
     } else {
-        $update = $pdo->prepare(
-            'UPDATE orders
-             SET order_status = :order_status
-             WHERE id = :id AND order_source = :order_source'
-        );
-        $update->execute([
-            'order_status' => $newStatus,
-            'id' => (int) $orderIdInput,
-            'order_source' => 'online',
-        ]);
+        try {
+            $pdo->beginTransaction();
+            $orderLock = $pdo->prepare(
+                'SELECT id, order_status, payment_status, payment_method,
+                        fulfillment_method, stock_deducted_at
+                 FROM orders
+                 WHERE id = :id AND order_source = :order_source
+                 FOR UPDATE'
+            );
+            $orderLock->execute([
+                'id' => (int) $orderIdInput,
+                'order_source' => 'online',
+            ]);
+            $order = $orderLock->fetch();
+            if ($order === false) {
+                throw new RuntimeException('That online order could not be found.');
+            }
 
-        if ($update->rowCount() > 0) {
+            if ($newStatus === $order['order_status']) {
+                $pdo->commit();
+                set_flash('info', 'Order status is unchanged.');
+                redirect_to('admin/orders.php');
+            }
+
+            $nextStatuses = [
+                'pending' => ['confirmed', 'cancelled'],
+                'confirmed' => ['in_production'],
+                'in_production' => ['ready'],
+                'ready' => [$order['fulfillment_method'] === 'delivery' ? 'out_for_delivery' : 'completed'],
+                'out_for_delivery' => ['completed'],
+            ];
+            if (!in_array($newStatus, $nextStatuses[$order['order_status']] ?? [], true)) {
+                throw new RuntimeException('Choose the next valid stage for this order.');
+            }
+
+            if ($newStatus !== 'cancelled') {
+                if ($order['payment_status'] !== 'verified' && $order['payment_method'] !== 'cash_on_pickup') {
+                    throw new RuntimeException('Verify the payment in the POS before advancing this order.');
+                }
+                if ($order['stock_deducted_at'] === null) {
+                    deduct_order_inventory($pdo, (int) $orderIdInput);
+                }
+            }
+
+            if ($newStatus === 'completed' && $order['payment_method'] === 'cash_on_pickup') {
+                $update = $pdo->prepare(
+                    'UPDATE orders
+                     SET order_status = :order_status, payment_status = :payment_status,
+                         verified_by = :verified_by
+                     WHERE id = :id'
+                );
+                $update->execute([
+                    'order_status' => $newStatus,
+                    'payment_status' => 'verified',
+                    'verified_by' => (int) current_user()['id'],
+                    'id' => (int) $orderIdInput,
+                ]);
+            } else {
+                $update = $pdo->prepare(
+                    'UPDATE orders SET order_status = :order_status WHERE id = :id'
+                );
+                $update->execute([
+                    'order_status' => $newStatus,
+                    'id' => (int) $orderIdInput,
+                ]);
+            }
+            $pdo->commit();
             set_flash('success', 'Order status updated.');
             redirect_to('admin/orders.php');
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Admin order status update failed: ' . $exception->getMessage());
+            $errorMessage = $exception instanceof RuntimeException
+                ? $exception->getMessage()
+                : 'The order status could not be updated. Please try again.';
         }
-
-        $exists = $pdo->prepare(
-            'SELECT id FROM orders WHERE id = :id AND order_source = :order_source LIMIT 1'
-        );
-        $exists->execute([
-            'id' => (int) $orderIdInput,
-            'order_source' => 'online',
-        ]);
-        if ($exists->fetchColumn() !== false) {
-            set_flash('success', 'Order status is unchanged.');
-            redirect_to('admin/orders.php');
-        }
-        $errorMessage = 'That online order could not be found.';
     }
 }
 
@@ -186,7 +237,7 @@ require __DIR__ . '/../includes/header.php';
                                     </select>
                                     <button class="btn btn-sm btn-flower" type="submit">Save</button>
                                 </div>
-                                <div class="form-text"><?= h($currentStatus[1]) ?></div>
+                                <div class="form-text"><?= h($currentStatus[1]) ?> Payment and stock checks apply when advancing.</div>
                             </form>
                         </div>
                     </div>
