@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/order_statuses.php';
 require_once __DIR__ . '/config/database.php';
 
 $pageTitle = 'Track Your Order';
@@ -9,15 +10,18 @@ $order = null;
 $errorMessage = '';
 $referenceCode = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $referenceInput = $_POST['reference_code'] ?? '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' || $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $referenceInput = $_SERVER['REQUEST_METHOD'] === 'POST'
+        ? ($_POST['reference_code'] ?? '')
+        : ($_GET['reference_code'] ?? '');
     $referenceCode = is_string($referenceInput) ? strtoupper(trim($referenceInput)) : '';
 
-    if (!csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST'
+        && !csrf_token_is_valid($_POST['csrf_token'] ?? null)) {
         $errorMessage = 'Your session expired. Reload the page and try again.';
-    } elseif (!preg_match('/^FLR-\d{4}-\d{4}$/D', $referenceCode)) {
+    } elseif ($referenceCode !== '' && !preg_match('/^FLR-\d{4}-\d{4}$/D', $referenceCode)) {
         $errorMessage = 'Enter a reference code in the format FLR-YYYY-1234.';
-    } else {
+    } elseif ($referenceCode !== '') {
         $statement = $pdo->prepare(
             'SELECT reference_code, order_status, fulfillment_method, delivery_date, time_slot,
                     payment_status, updated_at
@@ -34,18 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$statusDetails = [
-    'pending' => ['Pending Verification', 'Your order is waiting for shop confirmation.'],
-    'confirmed' => ['Assembling', 'Your order is confirmed and queued for preparation.'],
-    'in_production' => ['Assembling', 'Our florist is preparing your bouquet.'],
-    'ready' => [
-        'Ready for Pickup',
-        'Your bouquet is ready at the shop.',
-    ],
-    'out_for_delivery' => ['Out for Delivery', 'Your bouquet is on its way.'],
-    'completed' => ['Completed', 'This order has been completed.'],
-    'cancelled' => ['Cancelled', 'This order has been cancelled. Contact the shop if you need help.'],
-];
+$statusDetails = order_status_details();
 
 if ($order !== null && $order['order_status'] === 'ready'
     && $order['fulfillment_method'] === 'delivery') {

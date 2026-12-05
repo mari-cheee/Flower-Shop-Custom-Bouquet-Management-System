@@ -39,6 +39,7 @@ $pageFlash = take_flash();
                 <a class="nav-link" href="<?= h(app_url('index.php#custom-section')) ?>">Custom design</a>
                 <a class="nav-link" href="<?= h(app_url('track_order.php')) ?>">Track order</a>
                 <?php if ($signedInUser !== null && ($signedInUser['role'] ?? '') === 'customer'): ?>
+                    <a class="nav-link" href="<?= h(app_url('my_orders.php')) ?>">My orders</a>
                     <span class="navbar-text signed-in-user">
                         Hello, <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
                     </span>
@@ -51,6 +52,9 @@ $pageFlash = take_flash();
                         <?= h((string) ($signedInUser['full_name'] ?? '')) ?>
                         <span class="badge rounded-pill"><?= h((string) ($signedInUser['role'] ?? '')) ?></span>
                     </span>
+                    <?php if (($signedInUser['role'] ?? '') === 'admin'): ?>
+                        <a class="nav-link" href="<?= h(app_url('admin/orders.php')) ?>">Manage orders</a>
+                    <?php endif; ?>
                     <form method="post" action="<?= h(app_url('logout.php')) ?>" class="d-inline">
                         <input type="hidden" name="csrf_token" value="<?= h(csrf_token()) ?>">
                         <button class="btn btn-sm btn-outline-flower" type="submit">Sign out</button>

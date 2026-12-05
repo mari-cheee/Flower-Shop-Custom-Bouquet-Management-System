@@ -757,6 +757,29 @@ a:hover {
     font-family: Georgia, "Times New Roman", serif;
 }
 
+.order-history-card,
+.admin-order-card {
+    background: #fff;
+    box-shadow: 0 8px 26px rgba(104, 49, 72, .045);
+}
+
+.order-history-total {
+    color: var(--petal-rose-deep);
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.25rem;
+}
+
+.order-history-items ul {
+    padding-left: 1.2rem;
+    color: var(--petal-muted);
+}
+
+.admin-order-status-form .form-select {
+    min-width: 0;
+    border-color: #ecdde2;
+    border-radius: 10px;
+}
+
 .site-footer {
     margin-top: 35px;
     padding: 28px 16px;

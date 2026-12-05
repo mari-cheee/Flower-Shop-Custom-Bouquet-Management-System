@@ -9,7 +9,7 @@ if ($user !== null) {
         redirect_to('index.php');
     }
 
-    redirect_to(($user['role'] ?? '') === 'admin' ? 'admin/dashboard.php' : 'pos/index.php');
+    redirect_to(($user['role'] ?? '') === 'admin' ? 'admin/orders.php' : 'pos/index.php');
 }
 
 require_once __DIR__ . '/config/database.php';
@@ -56,7 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             unset($_SESSION['csrf_token']);
 
-            redirect_to($user['role'] === 'admin' ? 'admin/dashboard.php' : 'pos/index.php');
+            redirect_to($user['role'] === 'admin' ? 'admin/orders.php' : 'pos/index.php');
         }
 
         $errorMessage = 'The email or password was not recognized.';
